@@ -211,16 +211,33 @@
 
             "معرف_المستخدم": user.uid,
 
-            "الاسم": user.displayName || "",
+            "الاسم":
+              oldData["الاسم"] ||
+              oldData.name ||
+              user.displayName ||
+              "",
 
-            "البريد_الإلكتروني": user.email || "",
+            "البريد_الإلكتروني":
+              user.email ||
+              oldData["البريد_الإلكتروني"] ||
+              oldData.email ||
+              "",
 
-            "الصورة": user.photoURL || "",
+            "الصورة":
+              user.photoURL ||
+              oldData["الصورة"] ||
+              oldData.photo ||
+              "",
 
             "الفصل":
               oldData["الفصل"] ||
               oldData.className ||
               "",
+
+            "أول_دخول":
+              oldData["أول_دخول"] ||
+              oldData.firstLoginAt ||
+              serverTimestamp(),
 
             "آخر_دخول":
               serverTimestamp()
