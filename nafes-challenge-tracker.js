@@ -12,6 +12,7 @@ import {
 import {
   getFirestore,
   doc,
+  getDoc,
   setDoc,
   updateDoc,
   serverTimestamp
@@ -57,6 +58,22 @@ const auth =
 const db =
   getFirestore(app);
 
+
+/* اختيار الاسم دون الكتابة فوق اسم عربي صحيح محفوظ مسبقًا */
+function afaqValidArabicName(value){
+  const s = String(value || "").trim();
+  if(!s) return false;
+  if(["طالبة مسجلة","طالبة غير مسماة","طالبة آفاق","طالبتنا"].includes(s)) return false;
+  return /[\u0600-\u06FF]/.test(s) && s.split(/\s+/).filter(Boolean).length >= 3;
+}
+function afaqNameToWrite(oldData, candidates){
+  const fields = ["الاسم_الرباعي","الاسم الرباعي","الاسم_الكامل","الاسم الكامل","اسم_الطالبة","الاسم"];
+  if(fields.some(f => afaqValidArabicName(oldData?.[f]))) return null;
+  const good = candidates.find(c => afaqValidArabicName(c));
+  if(good) return String(good).trim();
+  if(String(oldData?.["الاسم"] || "").trim()) return null;
+  return candidates.find(c => String(c || "").trim()) || "طالبة غير مسماة";
+}
 
 window.saveNafesChallenge = async function({
   number,
@@ -108,20 +125,33 @@ window.saveNafesChallenge = async function({
       );
 
 
+    const oldSnap =
+      await getDoc(studentRef);
+
+    const oldData =
+      oldSnap.exists() ? oldSnap.data() : {};
+
+    const baseData = {
+      "معرف_المستخدم":
+        user.uid,
+
+      "البريد":
+        user.email || oldData["البريد"] || ""
+    };
+
+    const nameToWrite =
+      afaqNameToWrite(
+        oldData,
+        [name, user.displayName]
+      );
+
+    if(nameToWrite){
+      baseData["الاسم"] = nameToWrite;
+    }
+
     await setDoc(
       studentRef,
-      {
-        "معرف_المستخدم":
-          user.uid,
-
-        "البريد":
-          user.email || "",
-
-        "الاسم":
-          name ||
-          user.displayName ||
-          "طالبة غير مسماة"
-      },
+      baseData,
       {
         merge:true
       }
