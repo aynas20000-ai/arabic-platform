@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>إصلاح الحسابات | منصة آفاق اللغة</title>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;min-height:100vh;font-family:Tahoma,Arial,sans-serif;color:#3e324b;
+  background:linear-gradient(180deg,#f5f0fa 0%,#fbf9fd 48%,#f1ebf7 100%);padding:22px 12px 40px;}
+.wrap{max-width:720px;margin:0 auto;}
+h1{text-align:center;font-size:24px;margin:6px 0 4px;}
+.sub{text-align:center;color:#6d6079;font-size:14px;margin:0 0 18px;line-height:1.8;}
+.card{background:#fffdf8;border:2px solid #b39a5c;border-radius:22px;padding:16px 14px;
+  margin-bottom:14px;box-shadow:0 8px 22px rgba(62,50,75,.08);}
+button{font-family:inherit;font-size:15px;font-weight:bold;color:#3e324b;background:#fff8dc;
+  border:2px solid #b39a5c;border-radius:999px;padding:11px 16px;cursor:pointer;}
+button:disabled{opacity:.55;cursor:default;}
+button.primary{background:#5b4a73;color:#fff;border-color:#5b4a73;}
+button.block{display:block;width:100%;}
+.status{margin-top:10px;padding:10px 12px;border-radius:14px;background:#f3eef8;font-size:14px;
+  line-height:1.8;display:none;white-space:pre-line;}
+.status.show{display:block;}
+.status.ok{background:#e9f6ec;color:#22543d;}
+.status.err{background:#fdecec;color:#8a1f1f;}
+.hidden{display:none !important;}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+.toolbar select,.toolbar input{font-family:inherit;font-size:15px;padding:10px 12px;border-radius:14px;
+  border:1.5px solid #d8cbe6;background:#fff;flex:1;min-width:150px;}
+.count{font-size:14px;color:#6d6079;margin:0 0 10px;}
+.stu{background:#fffdf8;border:2px solid #e6dcef;border-radius:18px;padding:14px;margin-bottom:12px;}
+.stu.done{border-color:#8fc79d;background:#f6fcf7;}
+.stu .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.stu .num{font-weight:bold;color:#5b4a73;}
+.stu .email{font-size:13px;color:#6d6079;direction:ltr;text-align:left;word-break:break-all;}
+.stu .info{font-size:13.5px;line-height:1.9;margin-bottom:8px;}
+.stu label{display:block;font-size:13.5px;margin:8px 0 4px;color:#5b4a73;font-weight:bold;}
+.stu input,.stu select{width:100%;font-family:inherit;font-size:16px;padding:11px 12px;border-radius:12px;
+  border:1.5px solid #d8cbe6;background:#fff;}
+.stu .actions{margin-top:10px;}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;margin:2px 0 2px 4px;}
+.tag.bad{background:#fdecec;color:#8a1f1f;}
+.tag.good{background:#e9f6ec;color:#22543d;}
+.tag.dup{background:#fff4e0;color:#7a5a12;}
+.hint{font-size:12.5px;color:#8a1f1f;margin-top:4px;min-height:1em;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>🛠️ إصلاح حسابات الطالبات</h1>
+  <p class="sub">إكمال الاسم والفصل فقط. هذه الصفحة <b>لا تستطيع</b> تعديل الدرجات أو الشهادات أو حذف أي حساب.</p>
+
+  <div class="card">
+    <button id="loginBtn" class="primary block">🔐 تسجيل الدخول بحساب Google</button>
+    <div id="loginStatus" class="status"></div>
+  </div>
+
+  <div id="tool" class="hidden">
+    <div class="card">
+      <div class="toolbar">
+        <select id="filter">
+          <option value="problems">الحسابات الناقصة فقط</option>
+          <option value="noName">بدون اسم صحيح</option>
+          <option value="noClass">بدون فصل</option>
+          <option value="grades">الناقصة ولديها درجات</option>
+          <option value="all">كل الطالبات</option>
+        </select>
+        <input id="search" type="search" placeholder="بحث بالاسم أو البريد">
+      </div>
+      <p class="count" id="count"></p>
+      <button id="logBtn" class="block hidden">⬇️ تنزيل سجل التعديلات التي قمتِ بها</button>
+    </div>
+    <div id="list"></div>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import {
+  initializeAuth, browserLocalPersistence, browserPopupRedirectResolver,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
+import { getFirestore, collection, getDocs, doc, updateDoc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB48av9gx4jzFyYoUQtcLwaR52qETevKGs",
+  authDomain: "afaq-language-platform.firebaseapp.com",
+  projectId: "afaq-language-platform",
+  storageBucket: "afaq-language-platform.firebasestorage.app",
+  messagingSenderId: "362601061474",
+  appId: "1:362601061474:web:bc405291332b9e4ef9453b"
+};
+const TEACHER_UID = "oIqOvhIaC3TQyr6WcXCW9FZhZio2";
+const SCHOOL_CLASSES = ["ثالث متوسط أ", "ثالث متوسط ب", "ثالث متوسط ج"];
+const OUTSIDE = "من خارج المدرسة";
+
+const app = initializeApp(firebaseConfig);
+const auth = initializeAuth(app, { persistence: browserLocalPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver });
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+const $ = (id) => document.getElementById(id);
+const show = (el, t, k = "") => { el.textContent = t; el.className = "status show " + k; };
+
+/* قاعدة الاسم العربي نفسها المستخدمة في الصفحة الرئيسية */
+const BLOCKED = ["طالبة مسجلة", "طالبة غير مسماة", "طالبة آفاق", "طالبتنا"];
+function hasArabicName(v) {
+  const s = String(v || "").trim();
+  if (!s || BLOCKED.includes(s)) return false;
+  return /[\u0600-\u06FF]/.test(s) && s.split(/\s+/).filter(Boolean).length >= 3;
+}
+const NAME_FIELDS = ["الاسم_الرباعي", "الاسم الرباعي", "الاسم_الكامل", "الاسم الكامل", "اسم_الطالبة", "الاسم"];
+const bestName = (d) => { for (const f of NAME_FIELDS) if (hasArabicName(d?.[f])) return String(d[f]).trim(); return ""; };
+const anyName = (d) => { for (const f of NAME_FIELDS) if (String(d?.[f] || "").trim()) return String(d[f]).trim(); return ""; };
+const count = (o) => (o && typeof o === "object" ? Object.keys(o).length : 0);
+const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim();
+const norm = (s) => String(s || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا")
+  .replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+
+let students = [];
+const changeLog = [];
+
+/* تسجيل الدخول */
+$("loginBtn").addEventListener("click", async () => {
+  $("loginBtn").disabled = true;
+  try { await signInWithPopup(auth, provider); }
+  catch (e) {
+    if (["auth/popup-blocked", "auth/popup-closed-by-user", "auth/cancelled-popup-request",
+         "auth/operation-not-supported-in-this-environment"].includes(e?.code)) {
+      try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
+    }
+    show($("loginStatus"), "تعذّر تسجيل الدخول: " + (e.code || "غير معروف"), "err");
+    $("loginBtn").disabled = false;
+  }
+});
+getRedirectResult(auth).catch((e) => show($("loginStatus"), "تعذّر تسجيل الدخول: " + (e.code || ""), "err"));
+
+onAuthStateChanged(auth, async (user) => {
+  $("loginBtn").classList.toggle("hidden", !!user);
+  if (!user) return;
+  if (user.uid !== TEACHER_UID) {
+    show($("loginStatus"), "هذه الصفحة خاصة بحساب المعلمة فقط.", "err");
+    return;
+  }
+  show($("loginStatus"), "جارٍ تحميل الحسابات...");
+  try {
+    await load();
+    show($("loginStatus"), "🌷 تم التحقق من حساب المعلمة.", "ok");
+    $("tool").classList.remove("hidden");
+    render();
+  } catch (e) {
+    show($("loginStatus"), "تعذّر تحميل الحسابات: " + (e.code || e.message), "err");
+  }
+});
+
+async function load() {
+  const [stuSnap, rolesSnap, linksSnap] = await Promise.all([
+    getDocs(collection(db, "students")),
+    getDocs(collection(db, "user_roles")),
+    getDocs(collection(db, "parent_links"))
+  ]);
+  const notStudents = new Set([TEACHER_UID, ...rolesSnap.docs.map((d) => d.id), ...linksSnap.docs.map((d) => d.id)]);
+  students = [];
+  stuSnap.forEach((s) => {
+    if (notStudents.has(s.id)) return;
+    const d = s.data();
+    const s1 = count(d?.["اختبارات_الفصل_الأول"]);
+    const s2 = count(d?.["اختبارات_الفصل_الثاني"]);
+    const nf = count(d?.["نافس_المتابعة"]?.["نتائج_التحديات"]);
+    students.push({
+      id: s.id,
+      email: d?.["البريد_الإلكتروني"] || d?.["البريد"] || "",
+      name: bestName(d),
+      rawName: anyName(d),
+      cls: String(d?.["الفصل"] || "").trim(),
+      s1, s2, nf, graded: s1 + s2 + nf > 0,
+      done: false
+    });
+  });
+  // تكرارات محتملة
+  const groups = {};
+  students.forEach((r) => {
+    if (r.email) (groups["e:" + r.email.toLowerCase()] ||= []).push(r);
+    if (r.name) (groups["n:" + norm(r.name)] ||= []).push(r);
+  });
+  Object.values(groups).filter((g) => g.length > 1).flat().forEach((r) => (r.dup = true));
+}
+
+const isNoName = (r) => !r.name;
+const isNoClass = (r) => !r.cls || (!SCHOOL_CLASSES.includes(r.cls) && r.cls !== OUTSIDE);
+const isProblem = (r) => isNoName(r) || isNoClass(r);
+
+function render() {
+  const f = $("filter").value;
+  const q = norm($("search").value).toLowerCase();
+  let rows = students.filter((r) =>
+    f === "all" ? true :
+    f === "noName" ? isNoName(r) :
+    f === "noClass" ? isNoClass(r) :
+    f === "grades" ? isProblem(r) && r.graded :
+    isProblem(r) || r.done);
+  if (q) rows = rows.filter((r) => norm(r.name || r.rawName).toLowerCase().includes(q) || r.email.toLowerCase().includes(q));
+  rows.sort((a, b) => (b.graded - a.graded) || (a.email > b.email ? 1 : -1));
+
+  const remaining = students.filter(isProblem).length;
+  $("count").textContent = `المعروض: ${rows.length} — الحسابات الناقصة المتبقية: ${remaining} من ${students.length}`;
+
+  const list = $("list");
+  list.innerHTML = "";
+  rows.forEach((r, i) => list.appendChild(card(r, i + 1)));
+}
+
+function card(r, n) {
+  const el = document.createElement("div");
+  el.className = "stu" + (r.done ? " done" : "");
+  el.innerHTML = `
+    <div class="top"><span class="num"></span><span class="email"></span></div>
+    <div class="info"></div>
+    <label>الاسم الثلاثي بالعربية</label>
+    <input class="nameIn" type="text" autocomplete="off">
+    <div class="hint"></div>
+    <label>الفصل</label>
+    <select class="classIn">
+      <option value="">— اختاري الفصل —</option>
+      ${SCHOOL_CLASSES.map((c) => `<option>${c}</option>`).join("")}
+      <option>${OUTSIDE}</option>
+    </select>
+    <div class="actions"><button class="primary block saveBtn">💾 حفظ</button></div>
+    <div class="status rowStatus"></div>`;
+  el.querySelector(".num").textContent = "#" + n;
+  el.querySelector(".email").textContent = r.email || "بدون بريد";
+
+  const info = el.querySelector(".info");
+  const line = document.createElement("div");
+  line.textContent = "الاسم المحفوظ حاليًا: " + (r.name || r.rawName || "لا يوجد");
+  info.appendChild(line);
+  const tags = document.createElement("div");
+  const addTag = (t, k) => { const s = document.createElement("span"); s.className = "tag " + k; s.textContent = t; tags.appendChild(s); };
+  if (isNoName(r)) addTag(r.rawName ? "الاسم غير مكتمل" : "بدون اسم", "bad");
+  if (isNoClass(r)) addTag(r.cls ? "فصل غير معروف: " + r.cls : "بدون فصل", "bad");
+  if (r.graded) addTag(`لديها درجات (ف١: ${r.s1} · ف٢: ${r.s2} · نافس: ${r.nf})`, "good");
+  else addTag("بدون درجات", "");
+  if (r.dup) addTag("مكرر محتمل — راجعي قبل الحفظ", "dup");
+  if (r.done) addTag("✅ تم الإصلاح", "good");
+  info.appendChild(tags);
+
+  const nameIn = el.querySelector(".nameIn");
+  const classIn = el.querySelector(".classIn");
+  const hint = el.querySelector(".hint");
+  const st = el.querySelector(".rowStatus");
+  nameIn.value = r.name || (hasArabicName(r.rawName) ? r.rawName : "");
+  nameIn.placeholder = r.rawName && !r.name ? "الاسم الحالي: " + r.rawName : "مثال: نورة محمد أحمد";
+  classIn.value = (SCHOOL_CLASSES.includes(r.cls) || r.cls === OUTSIDE) ? r.cls : "";
+
+  nameIn.addEventListener("input", () => {
+    const v = cleanName(nameIn.value);
+    hint.textContent = !v || hasArabicName(v) ? "" : "اكتبي الاسم بالعربية من ثلاثة أسماء على الأقل.";
+  });
+
+  el.querySelector(".saveBtn").addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    const newName = cleanName(nameIn.value);
+    const newClass = classIn.value;
+    const update = {};
+
+    if (newName && newName !== r.name) {
+      if (!hasArabicName(newName)) { show(st, "الاسم يجب أن يكون بالعربية ومن ثلاثة أسماء على الأقل.", "err"); return; }
+      update["الاسم"] = newName;
+      update["الاسم_الرباعي"] = newName;
+    }
+    if (newClass && newClass !== r.cls) update["الفصل"] = newClass;
+
+    if (!Object.keys(update).length) { show(st, "لا يوجد تغيير للحفظ.", ""); return; }
+    update["آخر_تعديل_من_المعلمة"] = serverTimestamp();
+
+    btn.disabled = true;
+    show(st, "جارٍ الحفظ...");
+    try {
+      await updateDoc(doc(db, "students", r.id), update);
+      changeLog.push({
+        time: new Date().toISOString(), studentId: r.id, email: r.email,
+        before: { name: r.name || r.rawName, cls: r.cls },
+        after: { name: update["الاسم"] ?? (r.name || r.rawName), cls: update["الفصل"] ?? r.cls }
+      });
+      if (update["الاسم"]) { r.name = update["الاسم"]; r.rawName = update["الاسم"]; }
+      if (update["الفصل"]) r.cls = update["الفصل"];
+      r.done = true;
+      $("logBtn").classList.remove("hidden");
+      show(st, "✅ تم الحفظ. الدرجات والشهادات لم تتغير.", "ok");
+      setTimeout(render, 900);
+    } catch (e) {
+      show(st, "تعذّر الحفظ: " + (e.code || e.message), "err");
+      btn.disabled = false;
+    }
+  });
+  return el;
+}
+
+$("filter").addEventListener("change", render);
+$("search").addEventListener("input", render);
+
+$("logBtn").addEventListener("click", () => {
+  const d = new Date(), p = (x) => String(x).padStart(2, "0");
+  const blob = new Blob([JSON.stringify(changeLog, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `afaq-account-fixes-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+});
+</script>
+</body>
+</html>
