@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>فحص الحسابات | منصة آفاق اللغة</title>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;min-height:100vh;font-family:Tahoma,Arial,sans-serif;color:#3e324b;
+  background:linear-gradient(180deg,#f5f0fa 0%,#fbf9fd 48%,#f1ebf7 100%);padding:22px 12px 40px;}
+.wrap{max-width:760px;margin:0 auto;}
+h1{text-align:center;font-size:24px;margin:6px 0 4px;}
+.sub{text-align:center;color:#6d6079;font-size:14px;margin:0 0 18px;line-height:1.8;}
+.card{background:#fffdf8;border:2px solid #b39a5c;border-radius:22px;padding:16px 14px;
+  margin-bottom:16px;box-shadow:0 8px 22px rgba(62,50,75,.08);}
+.card h2{font-size:18px;margin:0 0 10px;}
+.card p{margin:0 0 10px;line-height:1.9;font-size:15px;}
+button{display:block;width:100%;font-family:inherit;font-size:16px;font-weight:bold;color:#3e324b;
+  background:#fff8dc;border:2px solid #b39a5c;border-radius:999px;padding:13px 16px;cursor:pointer;}
+button:disabled{opacity:.55;cursor:default;}
+button.primary{background:#5b4a73;color:#fff;border-color:#5b4a73;}
+.status{margin-top:12px;padding:12px 14px;border-radius:14px;background:#f3eef8;font-size:14px;
+  line-height:1.9;display:none;white-space:pre-line;}
+.status.show{display:block;}
+.status.ok{background:#e9f6ec;color:#22543d;}
+.status.err{background:#fdecec;color:#8a1f1f;}
+table{width:100%;border-collapse:collapse;font-size:14px;}
+th,td{border-bottom:1px solid #e6dcef;padding:8px 6px;text-align:right;vertical-align:top;}
+th{color:#6d6079;font-weight:normal;}
+td.n{font-weight:bold;white-space:nowrap;}
+.hidden{display:none;}
+.warn{background:#fff4e0;border:1px dashed #b39a5c;border-radius:14px;padding:10px 12px;
+  font-size:13.5px;line-height:1.8;margin-bottom:10px;}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;margin:2px 0 2px 4px;
+  background:#f3eef8;}
+.tag.bad{background:#fdecec;color:#8a1f1f;}
+.tag.good{background:#e9f6ec;color:#22543d;}
+.scroll{overflow-x:auto;}
+.small{font-size:12.5px;color:#6d6079;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>🔎 فحص حسابات الطالبات</h1>
+  <p class="sub">صفحة خاصة بالمعلمة. <b>تقرأ فقط</b> ولا تعدّل أو تحذف أي بيانات.</p>
+
+  <div class="card" id="loginCard">
+    <button id="loginBtn" class="primary">🔐 تسجيل الدخول بحساب Google</button>
+    <div id="loginStatus" class="status"></div>
+  </div>
+
+  <div class="card hidden" id="runCard">
+    <button id="runBtn" class="primary">🔎 ابدئي الفحص</button>
+    <div id="runStatus" class="status"></div>
+  </div>
+
+  <!-- الملخص: أرقام فقط بدون أسماء -->
+  <div class="card hidden" id="summaryCard">
+    <h2>📊 الملخص (أرقام فقط، بدون أسماء)</h2>
+    <table><tbody id="summaryBody"></tbody></table>
+  </div>
+
+  <!-- التفاصيل: فيها أسماء -->
+  <div class="card hidden" id="detailCard">
+    <h2>📋 تفاصيل الحسابات التي تحتاج معالجة</h2>
+    <div class="warn">🔒 هذا الجزء فيه أسماء الطالبات وبريدهن. هو لكِ فقط؛
+      <b>لا ترسلي صورته</b> لأي جهة، ويكفي أن ترسلي صورة الملخص.</div>
+    <button id="toggleDetail">إظهار التفاصيل</button>
+    <div id="detailBox" class="hidden scroll" style="margin-top:12px">
+      <table>
+        <thead><tr><th>#</th><th>الحساب</th><th>الاسم المحفوظ</th><th>الفصل</th><th>الدرجات</th><th>المشكلة</th></tr></thead>
+        <tbody id="detailBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import {
+  initializeAuth, browserLocalPersistence, browserPopupRedirectResolver,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
+import { getFirestore, collection, getDocs }
+  from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB48av9gx4jzFyYoUQtcLwaR52qETevKGs",
+  authDomain: "afaq-language-platform.firebaseapp.com",
+  projectId: "afaq-language-platform",
+  storageBucket: "afaq-language-platform.firebasestorage.app",
+  messagingSenderId: "362601061474",
+  appId: "1:362601061474:web:bc405291332b9e4ef9453b"
+};
+const TEACHER_UID = "oIqOvhIaC3TQyr6WcXCW9FZhZio2";
+const SCHOOL_CLASSES = ["ثالث متوسط أ", "ثالث متوسط ب", "ثالث متوسط ج"];
+
+const app = initializeApp(firebaseConfig);
+const auth = initializeAuth(app, { persistence: browserLocalPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver });
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+const $ = (id) => document.getElementById(id);
+const show = (el, t, k = "") => { el.textContent = t; el.className = "status show " + k; };
+
+/* نفس قاعدة الصفحة الرئيسية للاسم العربي الصحيح */
+const BLOCKED = ["طالبة مسجلة", "طالبة غير مسماة", "طالبة آفاق", "طالبتنا"];
+function hasArabicName(v) {
+  const s = String(v || "").trim();
+  if (!s || BLOCKED.includes(s)) return false;
+  return /[\u0600-\u06FF]/.test(s) && s.split(/\s+/).filter(Boolean).length >= 3;
+}
+const NAME_FIELDS = ["الاسم_الرباعي", "الاسم الرباعي", "الاسم_الكامل", "الاسم الكامل", "اسم_الطالبة", "الاسم"];
+function bestName(d) {
+  for (const f of NAME_FIELDS) if (hasArabicName(d?.[f])) return d[f].trim();
+  return "";
+}
+function anyName(d) {
+  for (const f of NAME_FIELDS) if (String(d?.[f] || "").trim()) return String(d[f]).trim();
+  return "";
+}
+const count = (o) => (o && typeof o === "object" ? Object.keys(o).length : 0);
+function gradesOf(d) {
+  const s1 = count(d?.["اختبارات_الفصل_الأول"]);
+  const s2 = count(d?.["اختبارات_الفصل_الثاني"]);
+  const nf = count(d?.["نافس_المتابعة"]?.["نتائج_التحديات"]);
+  const res = (d?.["نتيجة_الفصل_الأول"] ? 1 : 0) + (d?.["نتيجة_الفصل_الثاني"] ? 1 : 0);
+  return { s1, s2, nf, res, total: s1 + s2 + nf + res };
+}
+const norm = (s) => String(s || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا")
+  .replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+
+/* تسجيل الدخول */
+$("loginBtn").addEventListener("click", async () => {
+  $("loginBtn").disabled = true;
+  try { await signInWithPopup(auth, provider); }
+  catch (e) {
+    if (["auth/popup-blocked", "auth/popup-closed-by-user", "auth/cancelled-popup-request",
+         "auth/operation-not-supported-in-this-environment"].includes(e?.code)) {
+      try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
+    }
+    show($("loginStatus"), "تعذّر تسجيل الدخول: " + (e.code || "غير معروف"), "err");
+    $("loginBtn").disabled = false;
+  }
+});
+getRedirectResult(auth).catch((e) => show($("loginStatus"), "تعذّر تسجيل الدخول: " + (e.code || ""), "err"));
+onAuthStateChanged(auth, (user) => {
+  const ok = !!user && user.uid === TEACHER_UID;
+  $("runCard").classList.toggle("hidden", !ok);
+  $("loginBtn").classList.toggle("hidden", !!user);
+  if (!user) return;
+  show($("loginStatus"), ok ? "🌷 تم التحقق من حساب المعلمة." :
+    "هذه الصفحة خاصة بحساب المعلمة فقط.", ok ? "ok" : "err");
+});
+
+/* الفحص */
+$("runBtn").addEventListener("click", async () => {
+  $("runBtn").disabled = true;
+  show($("runStatus"), "جارٍ قراءة البيانات...");
+  try {
+    const [stuSnap, rolesSnap, linksSnap] = await Promise.all([
+      getDocs(collection(db, "students")),
+      getDocs(collection(db, "user_roles")),
+      getDocs(collection(db, "parent_links"))
+    ]);
+    const staffIds = new Set(rolesSnap.docs.map((d) => d.id));
+    const parentIds = new Set(linksSnap.docs.map((d) => d.id));
+
+    const rows = [];
+    stuSnap.forEach((doc) => {
+      const d = doc.data();
+      const id = doc.id;
+      const kind = id === TEACHER_UID ? "المعلمة" : staffIds.has(id) ? "منسوبة" :
+                   parentIds.has(id) ? "ولي أمر" : "طالبة";
+      const name = bestName(d);
+      const rawName = anyName(d);
+      const cls = String(d?.["الفصل"] || "").trim();
+      const g = gradesOf(d);
+      const email = d?.["البريد_الإلكتروني"] || d?.["البريد"] || "";
+      rows.push({ id, kind, name, rawName, cls, g, email,
+        cert: !!(d?.["نتيجة_الفصل_الثاني"]?.["استحقت_الشهادة"] || d?.["استحقت_الشهادة"]) });
+    });
+
+    const students = rows.filter((r) => r.kind === "طالبة");
+    const noName = students.filter((r) => !r.name);
+    const noClass = students.filter((r) => !r.cls);
+    const otherClass = students.filter((r) => r.cls && !SCHOOL_CLASSES.includes(r.cls));
+    const both = students.filter((r) => !r.name && !r.cls);
+    const empty = students.filter((r) => r.g.total === 0);
+    const atRisk = students.filter((r) => (!r.name || !r.cls) && r.g.total > 0);
+
+    // تكرارات محتملة
+    const byEmail = {}, byName = {};
+    students.forEach((r) => {
+      if (r.email) (byEmail[r.email.toLowerCase()] ||= []).push(r);
+      if (r.name) (byName[norm(r.name)] ||= []).push(r);
+    });
+    const dupEmail = Object.values(byEmail).filter((a) => a.length > 1);
+    const dupName = Object.values(byName).filter((a) => a.length > 1);
+    const dupIds = new Set([...dupEmail, ...dupName].flat().map((r) => r.id));
+
+    const classCounts = SCHOOL_CLASSES.map((c) => [c, students.filter((r) => r.cls === c).length]);
+
+    const summary = [
+      ["إجمالي الحسابات في قاعدة البيانات", rows.length],
+      ["منها: حساب المعلمة", rows.filter((r) => r.kind === "المعلمة").length],
+      ["منها: منسوبات (مديرة/موجهة/شؤون طالبات)", rows.filter((r) => r.kind === "منسوبة").length],
+      ["منها: أولياء أمور", rows.filter((r) => r.kind === "ولي أمر").length],
+      ["منها: حسابات طالبات", students.length],
+      ["—", ""],
+      ...classCounts.map(([c, n]) => ["طالبات " + c, n]),
+      ["طالبات بفصل آخر غير الفصول الثلاثة", otherClass.length],
+      ["طالبات بدون فصل", noClass.length],
+      ["—", ""],
+      ["طالبات اسمهن العربي مكتمل", students.length - noName.length],
+      ["طالبات بدون اسم عربي ثلاثي صحيح", noName.length],
+      ["طالبات بدون اسم وبدون فصل معًا", both.length],
+      ["—", ""],
+      ["⚠️ حسابات ناقصة ولديها درجات (أولوية الحماية)", atRisk.length],
+      ["حسابات طالبات بدون أي درجات (فارغة)", empty.length],
+      ["حسابات مستحقة للشهادة", students.filter((r) => r.cert).length],
+      ["حسابات مكررة محتملة (نفس البريد أو الاسم)", dupIds.size]
+    ];
+    $("summaryBody").innerHTML = "";
+    for (const [k, v] of summary) {
+      const tr = document.createElement("tr");
+      if (k === "—") { tr.innerHTML = '<td colspan="2" style="border:0;height:6px"></td>'; }
+      else { tr.innerHTML = "<td></td><td class='n'></td>"; tr.children[0].textContent = k; tr.children[1].textContent = v; }
+      $("summaryBody").appendChild(tr);
+    }
+
+    // التفاصيل
+    const problems = students.filter((r) => !r.name || !r.cls || otherClass.includes(r) || dupIds.has(r.id))
+      .sort((a, b) => b.g.total - a.g.total);
+    $("detailBody").innerHTML = "";
+    problems.forEach((r, i) => {
+      const tags = [];
+      if (!r.name) tags.push(r.rawName ? "اسم غير مكتمل" : "بدون اسم");
+      if (!r.cls) tags.push("بدون فصل");
+      else if (!SCHOOL_CLASSES.includes(r.cls)) tags.push("فصل غير معروف");
+      if (dupIds.has(r.id)) tags.push("مكرر محتمل");
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${i + 1}</td><td></td><td></td><td></td><td></td><td></td>`;
+      tr.children[1].innerHTML = `<div></div><div class="small"></div>`;
+      tr.children[1].children[0].textContent = r.email || "—";
+      tr.children[1].children[1].textContent = r.id.slice(0, 8) + "…";
+      tr.children[2].textContent = r.name || r.rawName || "—";
+      tr.children[3].textContent = r.cls || "—";
+      tr.children[4].textContent = r.g.total
+        ? `ف١: ${r.g.s1} · ف٢: ${r.g.s2} · نافس: ${r.g.nf}` : "لا يوجد";
+      tags.forEach((t) => { const s = document.createElement("span"); s.className = "tag bad"; s.textContent = t; tr.children[5].appendChild(s); });
+      if (r.g.total) { const s = document.createElement("span"); s.className = "tag good"; s.textContent = "لديها درجات"; tr.children[5].appendChild(s); }
+      $("detailBody").appendChild(tr);
+    });
+
+    $("summaryCard").classList.remove("hidden");
+    $("detailCard").classList.toggle("hidden", problems.length === 0);
+    show($("runStatus"), "✅ اكتمل الفحص. لم يُعدَّل أي شيء في البيانات.", "ok");
+  } catch (e) {
+    show($("runStatus"), "تعذّر الفحص: " + (e.code || e.message), "err");
+  }
+  $("runBtn").disabled = false;
+});
+
+$("toggleDetail").addEventListener("click", () => {
+  const box = $("detailBox");
+  box.classList.toggle("hidden");
+  $("toggleDetail").textContent = box.classList.contains("hidden") ? "إظهار التفاصيل" : "إخفاء التفاصيل";
+});
+</script>
+</body>
+</html>
