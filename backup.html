@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>النسخ الاحتياطي | منصة آفاق اللغة</title>
+<style>
+*{box-sizing:border-box;}
+body{
+  margin:0;min-height:100vh;
+  font-family:Tahoma,Arial,sans-serif;
+  color:#3e324b;
+  background:linear-gradient(180deg,#f5f0fa 0%,#fbf9fd 48%,#f1ebf7 100%);
+  padding:22px 14px 40px;
+}
+.wrap{max-width:640px;margin:0 auto;}
+h1{
+  text-align:center;font-size:24px;margin:6px 0 4px;
+}
+.sub{text-align:center;color:#6d6079;font-size:14px;margin:0 0 18px;line-height:1.8;}
+.card{
+  background:#fffdf8;
+  border:2px solid #b39a5c;
+  border-radius:22px;
+  padding:18px 16px;
+  margin-bottom:16px;
+  box-shadow:0 8px 22px rgba(62,50,75,.08);
+}
+.card h2{font-size:18px;margin:0 0 10px;}
+.card p{margin:0 0 10px;line-height:1.9;font-size:15px;}
+button,.filebtn{
+  display:block;width:100%;
+  font-family:inherit;font-size:16px;font-weight:bold;
+  color:#3e324b;
+  background:#fff8dc;
+  border:2px solid #b39a5c;
+  border-radius:999px;
+  padding:13px 16px;
+  cursor:pointer;
+  text-align:center;
+}
+button:disabled{opacity:.55;cursor:default;}
+button.primary{background:#5b4a73;color:#fff;border-color:#5b4a73;}
+.status{
+  margin-top:12px;padding:12px 14px;border-radius:14px;
+  background:#f3eef8;font-size:14px;line-height:1.9;
+  display:none;white-space:pre-line;
+}
+.status.show{display:block;}
+.status.ok{background:#e9f6ec;color:#22543d;}
+.status.err{background:#fdecec;color:#8a1f1f;}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px;}
+th,td{border-bottom:1px solid #e6dcef;padding:8px 6px;text-align:right;}
+th{color:#6d6079;font-weight:normal;}
+.hidden{display:none;}
+input[type=file]{display:none;}
+.note{font-size:13px;color:#6d6079;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>🛡️ النسخ الاحتياطي</h1>
+  <p class="sub">
+    صفحة خاصة بالمعلمة لحفظ نسخة من بيانات المنصة على جهازك.<br>
+    هذه الصفحة <b>تقرأ فقط</b> ولا تعدّل أو تحذف أي بيانات.
+  </p>
+
+  <!-- تسجيل الدخول -->
+  <div class="card" id="loginCard">
+    <h2>١) تسجيل الدخول</h2>
+    <p>سجّلي الدخول بحساب المعلمة نفسه الذي تستخدمينه في لوحة المعلمة.</p>
+    <button id="loginBtn" class="primary">🔐 تسجيل الدخول بحساب Google</button>
+    <div id="loginStatus" class="status"></div>
+  </div>
+
+  <!-- أخذ النسخة -->
+  <div class="card hidden" id="backupCard">
+    <h2>٢) تنزيل النسخة الاحتياطية</h2>
+    <p>اضغطي الزر، وانتظري حتى يكتمل التحميل، ثم احفظي الملف في مكان آمن
+      (مثل Google Drive أو بريدك).</p>
+    <button id="backupBtn" class="primary">⬇️ تنزيل نسخة احتياطية الآن</button>
+    <div id="backupStatus" class="status"></div>
+    <table id="summary" class="hidden">
+      <thead><tr><th>البيانات</th><th>العدد</th><th>الحالة</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- التحقق من النسخة -->
+  <div class="card hidden" id="verifyCard">
+    <h2>٣) التحقق من سلامة الملف</h2>
+    <p>اختاري ملف النسخة الذي نزّلتِه، وستقارن الصفحة محتواه بالبيانات الحالية
+      للتأكد أنه كامل وقابل للاستعادة. (قراءة فقط)</p>
+    <label class="filebtn" for="verifyFile">📂 اختيار ملف النسخة للتحقق</label>
+    <input type="file" id="verifyFile" accept=".json,application/json">
+    <div id="verifyStatus" class="status"></div>
+  </div>
+
+  <div style="text-align:center;margin-top:10px">
+    <button id="logoutBtn" class="hidden" style="max-width:220px;margin:0 auto">تسجيل الخروج</button>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import {
+  initializeAuth, browserLocalPersistence, browserPopupRedirectResolver,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getRedirectResult, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
+import {
+  getFirestore, collection, getDocs,
+  Timestamp, GeoPoint, DocumentReference, Bytes
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB48av9gx4jzFyYoUQtcLwaR52qETevKGs",
+  authDomain: "afaq-language-platform.firebaseapp.com",
+  projectId: "afaq-language-platform",
+  storageBucket: "afaq-language-platform.firebasestorage.app",
+  messagingSenderId: "362601061474",
+  appId: "1:362601061474:web:bc405291332b9e4ef9453b"
+};
+
+/* حساب المعلمة كما هو في قواعد Firestore */
+const TEACHER_UID = "oIqOvhIaC3TQyr6WcXCW9FZhZio2";
+
+/* كل مجموعات البيانات المستخدمة في المنصة */
+const COLLECTIONS = [
+  { name: "students",     label: "بيانات الطالبات والدرجات والشهادات" },
+  { name: "user_roles",   label: "صلاحيات المنسوبات" },
+  { name: "staff_notes",  label: "ملاحظات المتابعة" },
+  { name: "role_codes",   label: "رموز تفعيل المنسوبات" },
+  { name: "parent_codes", label: "رموز أولياء الأمور" },
+  { name: "parent_links", label: "ربط أولياء الأمور بالطالبات" }
+];
+
+const app = initializeApp(firebaseConfig);
+const auth = initializeAuth(app, {
+  persistence: browserLocalPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver
+});
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+
+const $ = (id) => document.getElementById(id);
+function show(el, text, kind = "") {
+  el.textContent = text;
+  el.className = "status show " + kind;
+}
+
+/* ===== تحويل أنواع Firestore إلى JSON دون فقد أي معلومة ===== */
+function encode(value) {
+  if (value === null || value === undefined) return value ?? null;
+  if (value instanceof Timestamp)
+    return { __type: "timestamp", seconds: value.seconds, nanoseconds: value.nanoseconds,
+             iso: value.toDate().toISOString() };
+  if (value instanceof GeoPoint)
+    return { __type: "geopoint", latitude: value.latitude, longitude: value.longitude };
+  if (value instanceof DocumentReference)
+    return { __type: "reference", path: value.path };
+  if (value instanceof Bytes)
+    return { __type: "bytes", base64: value.toBase64() };
+  if (Array.isArray(value)) return value.map(encode);
+  if (typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = encode(v);
+    return out;
+  }
+  return value;
+}
+
+/* ===== قراءة مجموعة واحدة ===== */
+async function readCollection(name) {
+  try {
+    const snap = await getDocs(collection(db, name));
+    const docs = {};
+    snap.forEach((d) => { docs[d.id] = encode(d.data()); });
+    return { ok: true, docs, count: snap.size };
+  } catch (error) {
+    return { ok: false, docs: {}, count: 0, error: error.code || String(error) };
+  }
+}
+
+function stamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+/* ===== تسجيل الدخول ===== */
+$("loginBtn").addEventListener("click", async () => {
+  $("loginBtn").disabled = true;
+  show($("loginStatus"), "جارٍ فتح تسجيل الدخول...");
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    if (["auth/popup-blocked", "auth/popup-closed-by-user",
+         "auth/cancelled-popup-request",
+         "auth/operation-not-supported-in-this-environment"].includes(error?.code)) {
+      show($("loginStatus"), "جارٍ الانتقال إلى Google لإكمال تسجيل الدخول...");
+      try { await signInWithRedirect(auth, provider); return; }
+      catch (e) { error = e; }
+    }
+    show($("loginStatus"), "تعذّر تسجيل الدخول: " + (error.code || "غير معروف"), "err");
+    $("loginBtn").disabled = false;
+  }
+});
+getRedirectResult(auth).catch((e) =>
+  show($("loginStatus"), "تعذّر تسجيل الدخول: " + (e.code || "غير معروف"), "err"));
+
+$("logoutBtn").addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, (user) => {
+  const isTeacher = !!user && user.uid === TEACHER_UID;
+  $("backupCard").classList.toggle("hidden", !isTeacher);
+  $("verifyCard").classList.toggle("hidden", !isTeacher);
+  $("logoutBtn").classList.toggle("hidden", !user);
+  $("loginBtn").disabled = !!user;
+
+  if (!user) {
+    $("loginStatus").className = "status";
+    return;
+  }
+  if (isTeacher) {
+    show($("loginStatus"), `🌷 أهلًا ${user.displayName || ""}، تم التحقق من حساب المعلمة.`, "ok");
+  } else {
+    show($("loginStatus"),
+      "هذه الصفحة خاصة بحساب المعلمة فقط.\nالحساب الحالي: " + (user.email || "") +
+      "\nسجّلي الخروج ثم ادخلي بحساب المعلمة.", "err");
+  }
+});
+
+/* ===== أخذ النسخة الاحتياطية ===== */
+$("backupBtn").addEventListener("click", async () => {
+  const btn = $("backupBtn");
+  btn.disabled = true;
+  const status = $("backupStatus");
+  const tbody = $("summary").querySelector("tbody");
+  tbody.innerHTML = "";
+  $("summary").classList.add("hidden");
+
+  const backup = {
+    meta: {
+      platform: "منصة آفاق اللغة",
+      projectId: firebaseConfig.projectId,
+      createdAt: new Date().toISOString(),
+      createdBy: auth.currentUser?.email || "",
+      format: "afaq-backup-v1",
+      counts: {},
+      unreadable: {}
+    },
+    collections: {}
+  };
+
+  for (const c of COLLECTIONS) {
+    show(status, `جارٍ قراءة: ${c.label}...`);
+    const r = await readCollection(c.name);
+    backup.collections[c.name] = r.docs;
+    backup.meta.counts[c.name] = r.count;
+    if (!r.ok) backup.meta.unreadable[c.name] = r.error;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td></td><td>${r.ok ? r.count : "—"}</td><td>${r.ok ? "✅ حُفظت" : "🔒 غير متاحة حاليًا"}</td>`;
+    tr.firstChild.textContent = c.label;
+    tbody.appendChild(tr);
+  }
+  $("summary").classList.remove("hidden");
+
+  const text = JSON.stringify(backup, null, 2);
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `afaq-backup-${stamp()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+  const locked = Object.keys(backup.meta.unreadable).length;
+  const sizeKb = Math.round(blob.size / 1024);
+  show(status,
+    `✅ تم تنزيل الملف: ${a.download}\nالحجم: ${sizeKb} كيلوبايت` +
+    (locked ? `\n\n🔒 ${locked} من مجموعات البيانات لا تسمح القواعد الحالية بقراءتها؛ هذا متوقّع، وسنعالجه في الخطوة القادمة.` : ""),
+    "ok");
+  btn.disabled = false;
+});
+
+/* ===== التحقق من ملف النسخة ===== */
+$("verifyFile").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  const status = $("verifyStatus");
+  if (!file) return;
+  show(status, "جارٍ قراءة الملف ومقارنته بالبيانات الحالية...");
+
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+    if (backup?.meta?.format !== "afaq-backup-v1") throw new Error("format");
+  } catch {
+    show(status, "❌ هذا الملف ليس نسخة احتياطية صالحة من هذه الصفحة.", "err");
+    return;
+  }
+
+  const lines = [`الملف: ${file.name}`, `تاريخ النسخة: ${new Date(backup.meta.createdAt).toLocaleString("ar-SA")}`, ""];
+  let allGood = true;
+
+  for (const c of COLLECTIONS) {
+    if (backup.meta.unreadable?.[c.name]) {
+      lines.push(`🔒 ${c.label}: لم تكن ضمن النسخة`);
+      continue;
+    }
+    const saved = backup.collections[c.name] || {};
+    const live = await readCollection(c.name);
+    if (!live.ok) { lines.push(`🔒 ${c.label}: تعذّرت المقارنة`); continue; }
+
+    const savedIds = Object.keys(saved);
+    const missing = Object.keys(live.docs).filter((id) => !(id in saved));
+    let changed = 0;
+    for (const id of savedIds) {
+      if (id in live.docs && JSON.stringify(saved[id]) !== JSON.stringify(live.docs[id])) changed++;
+    }
+    if (missing.length) allGood = false;
+    lines.push(
+      `${missing.length ? "⚠️" : "✅"} ${c.label}: في الملف ${savedIds.length}، والآن ${live.count}` +
+      (missing.length ? ` — ${missing.length} جديدة بعد النسخة` : "") +
+      (changed ? ` — ${changed} تحدّثت بعد النسخة (طبيعي)` : "")
+    );
+  }
+
+  lines.push("");
+  lines.push(allGood
+    ? "✅ الملف سليم وكامل، ويحتوي كل البيانات المتاحة وقت النسخ."
+    : "⚠️ الملف سليم، لكن أُضيفت بيانات بعده. يُفضّل أخذ نسخة جديدة.");
+  show(status, lines.join("\n"), allGood ? "ok" : "");
+  event.target.value = "";
+});
+</script>
+</body>
+</html>
